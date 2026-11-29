@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Challenge #4 · Simulador & Compilador LEGO SPIKE Prime v3</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #070b14;
+      color: #e2e8f0;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .obstacle-pattern {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(239, 68, 68, 0.12),
+        rgba(239, 68, 68, 0.12) 8px,
+        rgba(15, 23, 42, 0.85) 8px,
+        rgba(15, 23, 42, 0.85) 16px
+      );
+    }
+
+    #robot-token {
+      transition: top 380ms cubic-bezier(0.22, 1, 0.36, 1), left 380ms cubic-bezier(0.22, 1, 0.36, 1), transform 250ms ease;
+    }
+
+    #robot-direction-arrow {
+      transition: transform 300ms ease;
+    }
+
+    @keyframes shakeError {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+
+    .robot-error-shake {
+      animation: shakeError 420ms ease-in-out;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- Header -->
+  <header class="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-amber-400/15 border border-amber-400/40 flex items-center justify-center text-amber-300 shadow-inner">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Challenge #4</span>
+            <span class="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">SPIKE Prime v3</span>
+            <h1 class="text-base sm:text-lg font-bold text-white tracking-tight">Transporte de Componentes Espaciales</h1>
+          </div>
+          <p class="text-xs text-slate-400">Simulador AST & Compilador MicroPython con librerías originales <code class="text-amber-300 font-mono-code">LEGO SPIKE Prime v3</code></p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher Tabs -->
+      <div class="flex items-center bg-slate-900 p-1 rounded-xl border border-slate-800">
+        <button
+          id="tab-mode-spike"
+          type="button"
+          onclick="cambiarModo('spike_v3')"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-amber-400 text-slate-950 shadow"
+        >
+          <span class="w-2 h-2 rounded-full bg-slate-950"></span>
+          Compilador LEGO SPIKE v3
+        </button>
+        <button
+          id="tab-mode-clasico"
+          type="button"
+          onclick="cambiarModo('clasico')"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-300 hover:text-white"
+        >
+          Simulador Clásico (AST)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content: Two Columns -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- LEFT COLUMN: Control, Presets, Code Editor & Console (5 cols on lg) -->
+    <section class="lg:col-span-5 flex flex-col gap-4">
+
+      <!-- 1-Click Preset Test Cases -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 shadow-lg">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 id="presets-heading" class="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+            </svg>
+            Programas de Ejemplo LEGO SPIKE Prime v3 (1 Clic)
+          </h2>
+          <span class="text-[11px] text-slate-400">6 escenarios</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" id="preset-buttons">
+          <!-- Rendered dynamically by JS based on active mode -->
+        </div>
+      </div>
+
+      <!-- Code Editor Card -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl flex flex-col flex-1 shadow-lg overflow-hidden">
+        <!-- Editor Top Bar -->
+        <div class="px-4 py-2.5 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-rose-500/70"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500/70"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500/70"></span>
+            <span id="editor-filename" class="ml-1 text-xs font-mono-code text-slate-300">spike_mision_v3.py</span>
+          </div>
+          <span id="active-case-label" class="text-[11px] text-amber-300 font-medium">1. Misión Completa SPIKE v3</span>
+        </div>
+
+        <!-- Quick API Reference Bar -->
+        <div id="quick-api-bar" class="px-3.5 py-2 bg-slate-950/40 border-b border-slate-800/80 flex flex-wrap items-center gap-1.5 text-[11px]">
+          <!-- Populated dynamically by JS -->
+        </div>
+
+        <!-- Line Numbered Textarea Container -->
+        <div class="relative flex flex-1 min-h-[260px] bg-slate-950/90 font-mono-code text-xs sm:text-sm">
+          <!-- Line Numbers Gutter -->
+          <div id="line-numbers" class="w-11 py-3 px-2 text-right select-none bg-slate-900/70 border-r border-slate-800 text-slate-500 leading-6 overflow-hidden">
+            <div>1</div>
+          </div>
+
+          <!-- Code Textarea -->
+          <textarea
+            id="code-editor"
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+            class="flex-1 w-full py-3 px-3.5 bg-transparent text-slate-100 leading-6 focus:outline-none resize-none overflow-y-auto"
+            placeholder="Escribe tu programa en Python..."
+          ></textarea>
+        </div>
+
+        <!-- Controls Footer -->
+        <div class="p-4 border-t border-slate-800 bg-slate-900/95 flex flex-col gap-3">
+          <div class="flex items-center justify-between text-xs">
+            <label for="speed-select" class="text-slate-400 font-medium flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Velocidad de animación:
+            </label>
+            <select id="speed-select" class="bg-slate-800 border border-slate-700 text-slate-200 rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-cyan-500">
+              <option value="500" selected>Normal (500 ms / paso)</option>
+              <option value="220">Rápida (220 ms / paso)</option>
+              <option value="0">Instantánea (0 ms)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <button
+              id="btn-ejecutar"
+              type="button"
+              class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-slate-950 font-semibold text-sm shadow-lg shadow-amber-500/20 transition cursor-pointer"
+            >
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M4.5 3.5v13l11-6.5-11-6.5z" />
+              </svg>
+              <span id="btn-ejecutar-text">Compilar y Ejecutar SPIKE</span>
+            </button>
+
+            <button
+              id="btn-reiniciar"
+              type="button"
+              class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium text-sm transition cursor-pointer"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span>Reiniciar Simulador</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Python Compiler Diagnostics & stdout Console -->
+      <div id="compiler-console-card" class="bg-slate-900/90 border border-slate-800 rounded-xl shadow-lg overflow-hidden">
+        <div class="px-4 py-2 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-amber-300">Consola Python & Diagnóstico AST</span>
+          </div>
+          <span id="compiler-status-pill" class="text-[10px] font-mono-code px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">Listo para compilar</span>
+        </div>
+        <div class="p-3 bg-slate-950/80 font-mono-code text-xs space-y-2 max-h-40 overflow-y-auto">
+          <div id="compiler-ast-summary" class="text-[11px] text-slate-400 border-b border-slate-800/80 pb-1.5">
+            Librerías oficiales instaladas en <code class="text-amber-300">spike_v3_stubs/</code>: <code class="text-cyan-300">hub, motor, motor_pair, runloop, color, color_sensor, distance_sensor, force_sensor, app</code>
+          </div>
+          <div id="python-stdout" class="text-emerald-300/90 space-y-1">
+            <div class="text-slate-500">&gt;&gt;&gt; Esperando salida estándar (print)...</div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- RIGHT COLUMN: Telemetry, Virtual SPIKE Hub, 5x5 Map & Log (7 cols on lg) -->
+    <section class="lg:col-span-7 flex flex-col gap-4">
+
+      <!-- Real-Time Telemetry Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <!-- Position & Heading Card -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 shadow-lg flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Posición & Rumbo</span>
+            <span id="telemetry-heading-badge" class="text-[11px] font-mono-code text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">ESTE (0°)</span>
+          </div>
+          <div class="mt-2 flex items-baseline justify-between">
+            <span id="telemetry-pos" class="text-2xl font-bold font-mono-code text-white">(1, 1)</span>
+            <span id="telemetry-pos-note" class="text-xs text-slate-400">Base inicial</span>
+          </div>
+        </div>
+
+        <!-- Energy Card -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 shadow-lg flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Energía Restante</span>
+            <span id="telemetry-energy-text" class="text-sm font-bold font-mono-code text-emerald-400">8 / 8</span>
+          </div>
+          <div id="energy-segments" class="mt-3 grid grid-cols-8 gap-1 h-3"></div>
+        </div>
+
+        <!-- Module State Card -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 shadow-lg flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Estado del Módulo</span>
+            <span class="text-xs text-slate-500">Carga M</span>
+          </div>
+          <div class="mt-2 flex items-center">
+            <span id="telemetry-module-badge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              Disponible
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mission Final Status Banner -->
+      <div id="mission-banner" class="rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-3 flex items-start gap-3 transition-all">
+        <div id="banner-icon" class="mt-0.5 w-6 h-6 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center shrink-0 font-bold text-xs">
+          i
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 id="banner-title" class="text-sm font-bold text-slate-200">Simulador listo para iniciar</h3>
+            <span id="banner-step-counter" class="text-xs font-mono-code text-slate-400">Paso 0 / 0</span>
+          </div>
+          <p id="banner-message" class="text-xs text-slate-400 mt-0.5">Selecciona un programa de prueba o escribe tu código Python y presiona Ejecutar.</p>
+        </div>
+      </div>
+
+      <!-- Virtual LEGO SPIKE Prime v3 Hub Hardware Panel -->
+      <div id="spike-hub-panel" class="bg-slate-900/90 border border-amber-500/30 rounded-xl p-4 shadow-lg">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-amber-300">Hub Virtual LEGO Education SPIKE Prime v3 (Part 45601)</h2>
+          </div>
+          <div class="flex items-center gap-3 text-[11px] font-mono-code text-slate-400">
+            <span>Yaw: <strong id="hub-yaw" class="text-cyan-300">0 d°</strong></span>
+            <span>Audio: <strong id="hub-audio" class="text-amber-300">Silencio</strong></span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+          <!-- Left Ports (A, C, E) -->
+          <div class="md:col-span-4 space-y-1.5 text-xs font-mono-code">
+            <div class="px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800 flex items-center justify-between">
+              <span class="text-amber-300 font-bold">port.A <span class="text-slate-400 font-normal">(Motor Izq)</span></span>
+              <span id="port-a-val" class="text-cyan-300">0°</span>
+            </div>
+            <div class="px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800 flex items-center justify-between">
+              <span class="text-amber-300 font-bold">port.C <span class="text-slate-400 font-normal">(Garra M)</span></span>
+              <span id="port-c-val" class="text-emerald-300">0° (Abierta)</span>
+            </div>
+            <div class="px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800 flex items-center justify-between">
+              <span class="text-amber-300 font-bold">port.E <span class="text-slate-400 font-normal">(Color)</span></span>
+              <span id="port-e-val" class="text-blue-300">BLUE (3)</span>
+            </div>
+          </div>
+
+          <!-- Center 5x5 Yellow LED Light Matrix -->
+          <div class="md:col-span-4 flex flex-col items-center justify-center">
+            <div class="p-2.5 rounded-xl bg-slate-950 border-2 border-amber-400/50 shadow-inner">
+              <div id="hub-led-matrix" class="grid grid-cols-5 gap-1.5 w-28 h-28">
+                <!-- 25 LED pixels injected by JS -->
+              </div>
+            </div>
+            <span id="hub-matrix-caption" class="text-[10px] font-mono-code text-slate-400 mt-1">hub.light_matrix (5×5)</span>
+          </div>
+
+          <!-- Right Ports (B, D, F) -->
+          <div class="md:col-span-4 space-y-1.5 text-xs font-mono-code">
+            <div class="px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800 flex items-center justify-between">
+              <span class="text-amber-300 font-bold">port.B <span class="text-slate-400 font-normal">(Motor Der)</span></span>
+              <span id="port-b-val" class="text-cyan-300">0°</span>
+            </div>
+            <div class="px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800 flex items-center justify-between">
+              <span class="text-amber-300 font-bold">port.D <span class="text-slate-400 font-normal">(Distancia)</span></span>
+              <span id="port-d-val" class="text-purple-300">850 mm</span>
+            </div>
+            <div class="px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800 flex items-center justify-between">
+              <span class="text-amber-300 font-bold">port.F <span class="text-slate-400 font-normal">(Fuerza)</span></span>
+              <span id="port-f-val" class="text-slate-400">False (0 dN)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive 5x5 Map Card -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 shadow-lg">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Sector Espacial 5×5</h2>
+            <p class="text-xs text-slate-400">En modo SPIKE v3: <code class="font-mono-code text-amber-300">360° = 1 celda</code> · <code class="font-mono-code text-amber-300">steering ±100 (180°) = giro 90°</code> · <code class="font-mono-code text-amber-300">port.C (+90°/-90°) = recoger/entregar</code></p>
+          </div>
+
+          <!-- Legend -->
+          <div class="flex flex-wrap items-center gap-3 text-xs">
+            <span class="inline-flex items-center gap-1.5 text-cyan-300">
+              <span class="w-3 h-3 rounded-sm bg-cyan-500 inline-block"></span> Robot (R)
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-amber-300">
+              <span class="w-3 h-3 rounded-sm bg-amber-500 inline-block"></span> Módulo (M)
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-emerald-300">
+              <span class="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span> Entrega (E)
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-rose-300">
+              <span class="w-3 h-3 rounded-sm bg-rose-500 inline-block"></span> Obstáculo (X)
+            </span>
+          </div>
+        </div>
+
+        <!-- 5x5 Grid Wrapper -->
+        <div class="max-w-md mx-auto">
+          <div class="grid grid-cols-6 gap-2 mb-1.5 text-center">
+            <div class="text-[11px] font-mono-code text-slate-500 flex items-center justify-center">F \ C</div>
+            <div class="text-xs font-mono-code font-semibold text-slate-400">Col 1</div>
+            <div class="text-xs font-mono-code font-semibold text-slate-400">Col 2</div>
+            <div class="text-xs font-mono-code font-semibold text-slate-400">Col 3</div>
+            <div class="text-xs font-mono-code font-semibold text-slate-400">Col 4</div>
+            <div class="text-xs font-mono-code font-semibold text-slate-400">Col 5</div>
+          </div>
+
+          <div class="grid grid-cols-6 gap-2 items-center">
+            <div class="col-span-1 grid grid-rows-5 gap-2 h-full">
+              <div class="flex items-center justify-center text-xs font-mono-code font-semibold text-slate-400 aspect-square">Fila 1</div>
+              <div class="flex items-center justify-center text-xs font-mono-code font-semibold text-slate-400 aspect-square">Fila 2</div>
+              <div class="flex items-center justify-center text-xs font-mono-code font-semibold text-slate-400 aspect-square">Fila 3</div>
+              <div class="flex items-center justify-center text-xs font-mono-code font-semibold text-slate-400 aspect-square">Fila 4</div>
+              <div class="flex items-center justify-center text-xs font-mono-code font-semibold text-slate-400 aspect-square">Fila 5</div>
+            </div>
+
+            <!-- Actual 5x5 Board Container -->
+            <div class="col-span-5 relative aspect-square bg-slate-950/90 p-1.5 rounded-xl border border-slate-800">
+              <div id="grid-cells" class="w-full h-full grid grid-cols-5 grid-rows-5 gap-1.5 relative"></div>
+
+              <!-- Animated Robot Overlay -->
+              <div id="robot-layer" class="absolute inset-1.5 pointer-events-none">
+                <div
+                  id="robot-token"
+                  class="absolute w-[20%] h-[20%] p-1.5 flex items-center justify-center"
+                  style="top: 0%; left: 0%;"
+                >
+                  <div
+                    id="robot-body"
+                    class="w-full h-full rounded-lg bg-cyan-500/25 border-2 border-cyan-400 shadow-lg shadow-cyan-500/30 flex flex-col items-center justify-center relative backdrop-blur-sm"
+                  >
+                    <!-- Rotating Direction Arrow -->
+                    <div id="robot-direction-arrow" style="transform: rotate(0deg);" class="flex items-center justify-center">
+                      <svg class="w-6 h-6 text-cyan-200" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 12h14" />
+                      </svg>
+                    </div>
+                    <span class="text-[9px] font-bold font-mono-code text-cyan-200 leading-none">SPIKE</span>
+
+                    <!-- Cargo Indicator Badge -->
+                    <span
+                      id="robot-cargo-badge"
+                      class="hidden absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-bold text-[9px] shadow"
+                      title="Módulo a bordo"
+                    >
+                      +M
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chronological Action Log -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl shadow-lg flex flex-col overflow-hidden">
+        <div class="px-4 py-2.5 border-b border-slate-800 bg-slate-950/50 flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h7" />
+            </svg>
+            Registro Cronológico de Acciones (Log)
+          </h2>
+          <span id="log-count" class="text-[11px] font-mono-code text-slate-400">0 eventos</span>
+        </div>
+
+        <div id="action-log" class="p-3 max-h-52 overflow-y-auto space-y-2 text-xs font-mono-code">
+          <div class="text-slate-500 py-3 text-center">No hay acciones registradas todavía.</div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    let modoActual = "spike_v3";
+
+    const CASOS_CLASICOS = {
+      1: {
+        titulo: "1. Entrega exitosa",
+        sub: "Ruta óptima a (3,4)",
+        color: "emerald",
+        codigo: [
+          'mover("este")',
+          'mover("este")',
+          'recoger()',
+          'mover("este")',
+          'mover("sur")',
+          'mover("sur")',
+          'entregar()'
+        ].join('\n')
+      },
+      2: {
+        titulo: "2. Choque obstáculo",
+        sub: "Colisión en (2,3)",
+        color: "rose",
+        codigo: [
+          'mover("este")',
+          'mover("este")',
+          'recoger()',
+          'mover("sur")'
+        ].join('\n')
+      },
+      3: {
+        titulo: "3. Salida del mapa",
+        sub: "Límite norte (0,1)",
+        color: "rose",
+        codigo: [
+          'mover("norte")',
+          'mover("este")'
+        ].join('\n')
+      },
+      4: {
+        titulo: "4. Entrega sin carga",
+        sub: "Sin recoger módulo",
+        color: "rose",
+        codigo: [
+          'mover("sur")',
+          'mover("sur")',
+          'mover("este")',
+          'mover("este")',
+          'mover("este")',
+          'entregar()'
+        ].join('\n')
+      },
+      5: {
+        titulo: "5. Energía agotada",
+        sub: "9° movimiento (0 ⚡)",
+        color: "rose",
+        codigo: [
+          'mover("este")',
+          'mover("este")',
+          'recoger()',
+          'mover("este")',
+          'mover("este")',
+          'mover("sur")',
+          'mover("sur")',
+          'mover("sur")',
+          'mover("sur")',
+          'mover("oeste")'
+        ].join('\n')
+      },
+      6: {
+        titulo: "6. Instr. desconocida",
+        sub: "Rechazo previo AST",
+        color: "amber",
+        codigo: [
+          'mover("este")',
+          'mover("este")',
+          'saltar("alto")',
+          'recoger()'
+        ].join('\n')
+      }
+    };
+
+    const CASOS_SPIKE_V3 = {
+      1: {
+        titulo: "1. Entrega exitosa SPIKE",
+        sub: "motor_pair + garra port.C",
+        color: "emerald",
+        codigo: [
+          'from hub import port, light_matrix, sound',
+          'import runloop',
+          'import motor',
+          'import motor_pair',
+          '',
+          'async def main():',
+          '    motor_pair.pair(motor_pair.PAIR_1, port.A, port.B)',
+          '    light_matrix.show_image(light_matrix.IMAGE_HAPPY)',
+          '',
+          '    # Avanzar 2 celdas al Este hacia (1, 3) [720 grados = 2 celdas]',
+          '    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 720, 0, velocity=500)',
+          '',
+          '    # Cerrar garra en port.C (+90 grados) para recoger el módulo M',
+          '    await motor.run_for_degrees(port.C, 90, 400)',
+          '    await sound.beep(880, 200)',
+          '',
+          '    # Avanzar 1 celda al Este a (1, 4) para rodear obstáculo (2, 3)',
+          '    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 360, 0, velocity=500)',
+          '',
+          '    # Girar 90° al Sur (steering=100, 180 grados) y avanzar 2 celdas a (3, 4)',
+          '    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 180, 100, velocity=360)',
+          '    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 720, 0, velocity=500)',
+          '',
+          '    # Abrir garra en port.C (-90 grados) para entregar el módulo en (3, 4)',
+          '    await motor.run_for_degrees(port.C, -90, 400)',
+          '    await light_matrix.write("OK")',
+          '    print("Misión SPIKE Prime v3 completada con éxito!")',
+          '',
+          'runloop.run(main())'
+        ].join('\n')
+      },
+      2: {
+        titulo: "2. Sensores Color/Dist",
+        sub: "color_sensor & distance",
+        color: "emerald",
+        codigo: [
+          'from hub import port, light_matrix, motion_sensor',
+          'import runloop',
+          'import motor',
+          'import motor_pair',
+          'import color_sensor',
+          'import color',
+          'import distance_sensor',
+          'import force_sensor',
+          '',
+          'async def main():',
+          '    motor_pair.pair(motor_pair.PAIR_1, port.A, port.B)',
+          '    motion_sensor.reset_yaw(0)',
+          '',
+          '    # Avanzar paso a paso hasta detectar color.YELLOW en (1, 3)',
+          '    while color_sensor.color(port.E) != color.YELLOW:',
+          '        await motor_pair.move_for_degrees(motor_pair.PAIR_1, 360, 0)',
+          '        print("Color suelo:", color_sensor.color(port.E), "Dist:", distance_sensor.distance(port.D), "mm")',
+          '',
+          '    # Recoger módulo y verificar sensor de fuerza en port.F',
+          '    await motor.run_for_degrees(port.C, 90, 500)',
+          '    print("Carga sujeta (force_sensor):", force_sensor.pressed(port.F))',
+          '',
+          '    # Avanzar a (1, 4), girar al Sur y llegar a zona color.GREEN (3, 4)',
+          '    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 360, 0)',
+          '    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 180, 100)',
+          '    while color_sensor.color(port.E) != color.GREEN:',
+          '        await motor_pair.move_for_degrees(motor_pair.PAIR_1, 360, 0)',
+          '',
+          '    await motor.run_for_degrees(port.C, -90, 500)',
+          '    light_matrix.show_image(light_matrix.IMAGE_YES)',
+          '',
+          'runloop.run(main())'
+        ].join('\n')
+      },
+      3: {
+        titulo: "3. Choque obstáculo",
+        sub: "Colisión Tank en (2,3)",
+        color: "rose",
+        codigo: [
+          'from hub import port, light_matrix',
+          'import runloop',
+          'import motor',
+          'import motor_pair',
+          '',
+          'async def main():',
+          '    motor_pair.pair(motor_pair.PAIR_1, port.A, port.B)',
+          '    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 720, 0)',
+          '    await motor.run_for_degrees(port.C, 90, 400)',
+          '    # Giro Tank a la derecha (Sur) en (1,3) e intento de avance hacia obstáculo (2,3)',
+          '    await motor_pair.move_tank_for_degrees(motor_pair.PAIR_1, 180, 400, -400)',
+          '    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 360, 0)',
+          '',
+          'runloop.run(main())'
+        ].join('\n')
+      },
+      4: {
+        titulo: "4. Salida del mapa",
+        sub: "Giro Norte hacia (0,1)",
+        color: "rose",
+        codigo: [
+          'from hub import port',
+          'import runloop',
+          'import motor_pair',
+          '',
+          'async def main():',
+          '    motor_pair.pair(motor_pair.PAIR_1, port.A, port.B)',
+          '    # Girar 90° a la izquierda (Norte) en (1, 1) e intentar avanzar fuera del mapa',
+          '    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 180, -100)',
+          '    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 360, 0)',
+          '',
+          'runloop.run(main())'
+        ].join('\n')
+      },
+      5: {
+        titulo: "5. Entrega sin carga",
+        sub: "Garra abre sin módulo",
+        color: "rose",
+        codigo: [
+          'from hub import port',
+          'import runloop',
+          'import motor',
+          'import motor_pair',
+          '',
+          'async def main():',
+          '    motor_pair.pair(motor_pair.PAIR_1, port.A, port.B)',
+          '    # Ir directo a (3, 4) sin recoger el módulo en (1, 3)',
+          '    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 180, 100)',
+          '    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 720, 0)',
+          '    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 180, -100)',
+          '    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 1080, 0)',
+          '    # Intentar entregar abriendo garra (-90°) sin llevar carga',
+          '    await motor.run_for_degrees(port.C, -90, 400)',
+          '',
+          'runloop.run(main())'
+        ].join('\n')
+      },
+      6: {
+        titulo: "6. Rechazo AST / Import",
+        sub: "Librería no permitida",
+        color: "amber",
+        codigo: [
+          'from hub import port',
+          'import os',
+          'import runloop',
+          '',
+          'async def main():',
+          '    print("Este código es bloqueado por el compilador AST antes de ejecutarse")',
+          '',
+          'runloop.run(main())'
+        ].join('\n')
+      }
+    };
+
+    const NOMBRES_COLORES_SPIKE = {
+      "-1": "UNKNOWN (-1)",
+      "0": "BLACK (0)",
+      "1": "MAGENTA (1)",
+      "2": "PURPLE (2)",
+      "3": "BLUE (3)",
+      "4": "AZURE (4)",
+      "5": "TURQUOISE (5)",
+      "6": "GREEN (6)",
+      "7": "YELLOW (7)",
+      "8": "ORANGE (8)",
+      "9": "RED (9)",
+      "10": "WHITE (10)"
+    };
+
+    const OBSTACULOS = new Set(["2,3", "4,2"]);
+    const ENERGIA_MAX = 8;
+
+    let playbackTimers = [];
+    let activeLineHighlight = null;
+    let errorLineHighlight = null;
+
+    const editorEl = document.getElementById("code-editor");
+    const lineNumbersEl = document.getElementById("line-numbers");
+    const gridCellsEl = document.getElementById("grid-cells");
+    const robotTokenEl = document.getElementById("robot-token");
+    const robotBodyEl = document.getElementById("robot-body");
+    const robotArrowEl = document.getElementById("robot-direction-arrow");
+    const robotCargoBadgeEl = document.getElementById("robot-cargo-badge");
+    const telemetryPosEl = document.getElementById("telemetry-pos");
+    const telemetryPosNoteEl = document.getElementById("telemetry-pos-note");
+    const telemetryHeadingBadgeEl = document.getElementById("telemetry-heading-badge");
+    const telemetryEnergyTextEl = document.getElementById("telemetry-energy-text");
+    const energySegmentsEl = document.getElementById("energy-segments");
+    const telemetryModuleBadgeEl = document.getElementById("telemetry-module-badge");
+    const missionBannerEl = document.getElementById("mission-banner");
+    const bannerIconEl = document.getElementById("banner-icon");
+    const bannerTitleEl = document.getElementById("banner-title");
+    const bannerMessageEl = document.getElementById("banner-message");
+    const bannerStepCounterEl = document.getElementById("banner-step-counter");
+    const actionLogEl = document.getElementById("action-log");
+    const logCountEl = document.getElementById("log-count");
+    const speedSelectEl = document.getElementById("speed-select");
+    const activeCaseLabelEl = document.getElementById("active-case-label");
+    const presetButtonsEl = document.getElementById("preset-buttons");
+    const quickApiBarEl = document.getElementById("quick-api-bar");
+    const hubLedMatrixEl = document.getElementById("hub-led-matrix");
+
+    function construirMatrizLedHub() {
+      hubLedMatrixEl.innerHTML = "";
+      for (let i = 0; i < 25; i++) {
+        const led = document.createElement("div");
+        led.id = `hub-led-${i}`;
+        led.className = "rounded-sm bg-slate-900 border border-slate-800/80 transition-all duration-150";
+        hubLedMatrixEl.appendChild(led);
+      }
+    }
+
+    function actualizarPanelHubVirtual(hubState, estadoModulo) {
+      if (!hubState) {
+        for (let i = 0; i < 25; i++) {
+          const led = document.getElementById(`hub-led-${i}`);
+          if (led) led.className = "rounded-sm bg-slate-900 border border-slate-800/80 transition-all duration-150";
+        }
+        document.getElementById("hub-yaw").textContent = "0 d°";
+        document.getElementById("hub-audio").textContent = "Silencio";
+        document.getElementById("port-a-val").textContent = "0°";
+        document.getElementById("port-b-val").textContent = "0°";
+        document.getElementById("port-c-val").textContent = "0° (Abierta)";
+        document.getElementById("port-d-val").textContent = "850 mm";
+        document.getElementById("port-e-val").textContent = "BLUE (3)";
+        document.getElementById("port-f-val").textContent = "False (0 dN)";
+        telemetryHeadingBadgeEl.textContent = "ESTE (0°)";
+        robotArrowEl.style.transform = "rotate(0deg)";
+        return;
+      }
+
+      const ang = hubState.angulo_grados || 0;
+      const dirNombre = (hubState.orientacion || "este").toUpperCase();
+      telemetryHeadingBadgeEl.textContent = `${dirNombre} (${ang}°)`;
+      robotArrowEl.style.transform = `rotate(${ang}deg)`;
+
+      document.getElementById("hub-yaw").textContent = `${hubState.yaw_decidegrees || 0} d°`;
+      document.getElementById("hub-audio").textContent = hubState.ultimo_sonido || "Silencio";
+
+      const motores = hubState.motores || {};
+      const posA = motores.A ? motores.A.pos_relativa : 0;
+      const posB = motores.B ? motores.B.pos_relativa : 0;
+      const posC = motores.C ? motores.C.pos_relativa : 0;
+      document.getElementById("port-a-val").textContent = `${posA}°`;
+      document.getElementById("port-b-val").textContent = `${posB}°`;
+      document.getElementById("port-c-val").textContent = `${posC}° (${estadoModulo === "a bordo" ? "Cerrada" : "Abierta"})`;
+      document.getElementById("port-d-val").textContent = `${hubState.distancia_mm ?? 250} mm`;
+      document.getElementById("port-e-val").textContent = NOMBRES_COLORES_SPIKE[String(hubState.color_detectado ?? 10)] || "WHITE (10)";
+      document.getElementById("port-f-val").textContent = hubState.fuerza_presionada ? "True (60 dN)" : "False (0 dN)";
+
+      const leds = hubState.matriz_led || [];
+      for (let i = 0; i < 25; i++) {
+        const val = leds[i] || 0;
+        const led = document.getElementById(`hub-led-${i}`);
+        if (!led) continue;
+        if (val > 0) {
+          led.className = "rounded-sm bg-amber-400 border border-amber-200 shadow-sm shadow-amber-400/80 transition-all duration-150";
+          led.style.opacity = String(Math.max(0.25, val / 100));
+        } else {
+          led.className = "rounded-sm bg-slate-900 border border-slate-800/80 transition-all duration-150";
+          led.style.opacity = "1";
+        }
+      }
+    }
+
+    function construirTablero() {
+      gridCellsEl.innerHTML = "";
+      for (let fila = 1; fila <= 5; fila++) {
+        for (let col = 1; col <= 5; col++) {
+          const key = `${fila},${col}`;
+          const cell = document.createElement("div");
+          cell.id = `cell-${fila}-${col}`;
+          cell.className = "relative rounded-lg border border-slate-800/90 bg-slate-900/70 flex flex-col items-center justify-center p-1 select-none transition-colors";
+
+          const coordLabel = document.createElement("span");
+          coordLabel.className = "absolute top-1 left-1.5 text-[10px] font-mono-code text-slate-500";
+          coordLabel.textContent = `${fila},${col}`;
+          cell.appendChild(coordLabel);
+
+          const content = document.createElement("div");
+          content.id = `cell-content-${fila}-${col}`;
+          content.className = "flex flex-col items-center justify-center mt-2";
+
+          if (OBSTACULOS.has(key)) {
+            cell.classList.add("obstacle-pattern", "border-rose-500/40");
+            content.innerHTML = `
+              <span class="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 font-mono-code font-bold text-xs">X</span>
+              <span class="text-[9px] text-rose-300/80 mt-0.5">Obstáculo</span>
+            `;
+          } else if (fila === 1 && col === 1) {
+            cell.classList.add("border-cyan-500/30");
+            content.innerHTML = `<span class="text-[9px] text-cyan-400/70 font-mono-code uppercase">Base</span>`;
+          } else if (fila === 1 && col === 3) {
+            cell.classList.add("border-amber-500/40");
+          } else if (fila === 3 && col === 4) {
+            cell.classList.add("border-emerald-500/40", "bg-emerald-950/20");
+          }
+
+          cell.appendChild(content);
+          gridCellsEl.appendChild(cell);
+        }
+      }
+    }
+
+    function actualizarObjetosMapa(estadoModulo) {
+      const slotModulo = document.getElementById("cell-content-1-3");
+      const slotEntrega = document.getElementById("cell-content-3-4");
+
+      if (estadoModulo === "disponible") {
+        slotModulo.innerHTML = `
+          <div class="w-7 h-7 rounded-md bg-amber-500/20 border border-amber-400 text-amber-300 flex items-center justify-center font-mono-code font-bold text-xs shadow shadow-amber-500/20">
+            M
+          </div>
+          <span class="text-[9px] text-amber-300 mt-0.5">Módulo</span>
+        `;
+      } else {
+        slotModulo.innerHTML = `<span class="text-[9px] text-slate-600 font-mono-code">Recogido</span>`;
+      }
+
+      if (estadoModulo === "entregado") {
+        slotEntrega.innerHTML = `
+          <div class="w-7 h-7 rounded-md bg-emerald-500/30 border-2 border-emerald-400 text-emerald-200 flex items-center justify-center font-mono-code font-bold text-xs shadow-lg shadow-emerald-500/30">
+            M✓
+          </div>
+          <span class="text-[9px] text-emerald-300 font-semibold mt-0.5">Entregado</span>
+        `;
+      } else {
+        slotEntrega.innerHTML = `
+          <div class="w-7 h-7 rounded-md border border-dashed border-emerald-500/60 bg-emerald-500/10 text-emerald-300 flex items-center justify-center font-mono-code font-bold text-xs">
+            E
+          </div>
+          <span class="text-[9px] text-emerald-400/80 mt-0.5">Entrega</span>
+        `;
+      }
+    }
+
+    function renderizarBarraEnergia(energia) {
+      energySegmentsEl.innerHTML = "";
+      let colorClase = "bg-emerald-400 shadow-sm shadow-emerald-500/40";
+      let textClase = "text-emerald-400";
+      if (energia <= 2) {
+        colorClase = "bg-rose-500 shadow-sm shadow-rose-500/40";
+        textClase = "text-rose-400";
+      } else if (energia <= 4) {
+        colorClase = "bg-amber-400 shadow-sm shadow-amber-500/40";
+        textClase = "text-amber-400";
+      }
+
+      telemetryEnergyTextEl.className = `text-sm font-bold font-mono-code ${textClase}`;
+      telemetryEnergyTextEl.textContent = `${energia} / ${ENERGIA_MAX}`;
+
+      for (let i = 1; i <= ENERGIA_MAX; i++) {
+        const seg = document.createElement("div");
+        seg.className = `rounded-sm transition-all duration-200 ${
+          i <= energia ? colorClase : "bg-slate-800 border border-slate-700/60"
+        }`;
+        energySegmentsEl.appendChild(seg);
+      }
+    }
+
+    function actualizarTelemetria(posicion, energia, estadoModulo, esError = false, hubState = null) {
+      const [fila, col] = posicion;
+      telemetryPosEl.textContent = `(${fila}, ${col})`;
+
+      if (fila === 1 && col === 1) {
+        telemetryPosNoteEl.textContent = "Base inicial";
+      } else if (fila === 1 && col === 3) {
+        telemetryPosNoteEl.textContent = "Zona de módulo (M)";
+      } else if (fila === 3 && col === 4) {
+        telemetryPosNoteEl.textContent = "Zona de ensamblaje (E)";
+      } else {
+        telemetryPosNoteEl.textContent = "En tránsito";
+      }
+
+      renderizarBarraEnergia(energia);
+
+      if (estadoModulo === "disponible") {
+        telemetryModuleBadgeEl.className = "inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40";
+        telemetryModuleBadgeEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span>Disponible`;
+        robotCargoBadgeEl.classList.add("hidden");
+      } else if (estadoModulo === "a bordo") {
+        telemetryModuleBadgeEl.className = "inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/40";
+        telemetryModuleBadgeEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>A bordo`;
+        robotCargoBadgeEl.classList.remove("hidden");
+      } else if (estadoModulo === "entregado") {
+        telemetryModuleBadgeEl.className = "inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40";
+        telemetryModuleBadgeEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span>Entregado`;
+        robotCargoBadgeEl.classList.add("hidden");
+      }
+
+      robotTokenEl.style.top = `${(fila - 1) * 20}%`;
+      robotTokenEl.style.left = `${(col - 1) * 20}%`;
+
+      robotBodyEl.classList.remove("robot-error-shake", "border-rose-500", "bg-rose-500/25", "border-cyan-400", "bg-cyan-500/25");
+      if (esError) {
+        void robotBodyEl.offsetWidth;
+        robotBodyEl.classList.add("robot-error-shake", "border-rose-500", "bg-rose-500/25");
+      } else {
+        robotBodyEl.classList.add("border-cyan-400", "bg-cyan-500/25");
+      }
+
+      actualizarObjetosMapa(estadoModulo);
+      actualizarPanelHubVirtual(hubState, estadoModulo);
+    }
+
+    function actualizarNumerosDeLinea() {
+      const lineas = editorEl.value.split("\n");
+      const total = Math.max(1, lineas.length);
+      let html = "";
+      for (let i = 1; i <= total; i++) {
+        let claseExtra = "text-slate-500";
+        if (errorLineHighlight === i) {
+          claseExtra = "bg-rose-500/30 text-rose-300 font-bold rounded px-1";
+        } else if (activeLineHighlight === i) {
+          claseExtra = "bg-cyan-500/30 text-cyan-300 font-bold rounded px-1";
+        }
+        html += `<div class="${claseExtra}">${i}</div>`;
+      }
+      lineNumbersEl.innerHTML = html;
+    }
+
+    editorEl.addEventListener("input", () => {
+      activeLineHighlight = null;
+      errorLineHighlight = null;
+      actualizarNumerosDeLinea();
+    });
+
+    editorEl.addEventListener("scroll", () => {
+      lineNumbersEl.scrollTop = editorEl.scrollTop;
+    });
+
+    function insertarInstruccion(texto) {
+      const actual = editorEl.value;
+      if (!actual.trim()) {
+        editorEl.value = texto;
+      } else {
+        editorEl.value = actual.replace(/\s*$/, "") + "\n" + texto;
+      }
+      editorEl.focus();
+      actualizarNumerosDeLinea();
+    }
+
+    function limpiarTimers() {
+      playbackTimers.forEach((t) => clearTimeout(t));
+      playbackTimers = [];
+    }
+
+    function configurarBanner(tipo, titulo, mensaje, pasoActual = 0, totalPasos = 0) {
+      bannerStepCounterEl.textContent = `Paso ${pasoActual} / ${totalPasos}`;
+      bannerTitleEl.textContent = titulo;
+      bannerMessageEl.textContent = mensaje;
+
+      if (tipo === "completada") {
+        missionBannerEl.className = "rounded-xl border border-emerald-500/50 bg-emerald-950/40 px-4 py-3 flex items-start gap-3 transition-all shadow-lg shadow-emerald-950/30";
+        bannerIconEl.className = "mt-0.5 w-6 h-6 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0 font-bold text-xs";
+        bannerIconEl.textContent = "✓";
+        bannerTitleEl.className = "text-sm font-bold text-emerald-300";
+        bannerMessageEl.className = "text-xs text-emerald-200/90 mt-0.5";
+      } else if (tipo === "incompleta") {
+        missionBannerEl.className = "rounded-xl border border-amber-500/50 bg-amber-950/40 px-4 py-3 flex items-start gap-3 transition-all shadow-lg shadow-amber-950/30";
+        bannerIconEl.className = "mt-0.5 w-6 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shrink-0 font-bold text-xs";
+        bannerIconEl.textContent = "!";
+        bannerTitleEl.className = "text-sm font-bold text-amber-300";
+        bannerMessageEl.className = "text-xs text-amber-200/90 mt-0.5";
+      } else if (tipo === "error") {
+        missionBannerEl.className = "rounded-xl border border-rose-500/60 bg-rose-950/40 px-4 py-3 flex items-start gap-3 transition-all shadow-lg shadow-rose-950/30";
+        bannerIconEl.className = "mt-0.5 w-6 h-6 rounded-full bg-rose-500 text-white flex items-center justify-center shrink-0 font-bold text-xs";
+        bannerIconEl.textContent = "✕";
+        bannerTitleEl.className = "text-sm font-bold text-rose-300";
+        bannerMessageEl.className = "text-xs text-rose-200/90 mt-0.5 font-mono-code";
+      } else if (tipo === "ejecutando") {
+        missionBannerEl.className = "rounded-xl border border-cyan-500/40 bg-cyan-950/25 px-4 py-3 flex items-start gap-3 transition-all";
+        bannerIconEl.className = "mt-0.5 w-6 h-6 rounded-full bg-cyan-500/20 border border-cyan-400 text-cyan-300 flex items-center justify-center shrink-0 font-bold text-xs animate-pulse";
+        bannerIconEl.textContent = "►";
+        bannerTitleEl.className = "text-sm font-bold text-cyan-300";
+        bannerMessageEl.className = "text-xs text-cyan-100/80 mt-0.5";
+      } else {
+        missionBannerEl.className = "rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-3 flex items-start gap-3 transition-all";
+        bannerIconEl.className = "mt-0.5 w-6 h-6 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center shrink-0 font-bold text-xs";
+        bannerIconEl.textContent = "i";
+        bannerTitleEl.textContent = "text-sm font-bold text-slate-200";
+        bannerTitleEl.className = "text-sm font-bold text-slate-200";
+        bannerTitleEl.textContent = titulo;
+        bannerMessageEl.className = "text-xs text-slate-400 mt-0.5";
+      }
+    }
+
+    function agregarEntradaLog(paso, index) {
+      if (index === 0) {
+        actionLogEl.innerHTML = "";
+      }
+
+      const item = document.createElement("div");
+      const esError = Boolean(paso.error);
+
+      item.className = `p-2.5 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+        esError
+          ? "bg-rose-950/35 border-rose-500/40 text-rose-200"
+          : "bg-slate-950/60 border-slate-800 text-slate-300"
+      }`;
+
+      item.innerHTML = `
+        <div class="flex items-start gap-2.5 min-w-0">
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+            esError ? "bg-rose-500/20 text-rose-300 border border-rose-500/30" : "bg-slate-800 text-cyan-300"
+          }">Línea ${paso.linea}</span>
+          <div class="min-w-0">
+            <div class="font-semibold ${esError ? "text-rose-300" : "text-white"} break-all">${paso.instruccion}</div>
+            <div class="text-[11px] ${esError ? "text-rose-300/90" : "text-slate-400"} break-words">${paso.mensaje}</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 text-[11px] text-slate-400 border-t sm:border-t-0 pt-1.5 sm:pt-0 border-slate-800/80">
+          <span class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800">Pos: (${paso.posicion[0]}, ${paso.posicion[1]})</span>
+          <span class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800">⚡ ${paso.energia}</span>
+        </div>
+      `;
+
+      actionLogEl.appendChild(item);
+      actionLogEl.scrollTop = actionLogEl.scrollHeight;
+      logCountEl.textContent = `${index + 1} ${index + 1 === 1 ? "evento" : "eventos"}`;
+    }
+
+    function actualizarConsolaCompilador(data) {
+      const pill = document.getElementById("compiler-status-pill");
+      const summary = document.getElementById("compiler-ast-summary");
+      const stdoutEl = document.getElementById("python-stdout");
+
+      if (!data || !data.diagnostico_compilador) {
+        pill.className = "text-[10px] font-mono-code px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700";
+        pill.textContent = "Modo AST Clásico";
+        return;
+      }
+
+      const diag = data.diagnostico_compilador;
+      if (diag.valido) {
+        pill.className = "text-[10px] font-mono-code px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+        pill.textContent = `AST OK (${diag.total_nodos_ast} nodos)`;
+      } else {
+        pill.className = "text-[10px] font-mono-code px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40";
+        pill.textContent = `Error AST (Línea ${diag.linea_error || 1})`;
+      }
+
+      const mods = (diag.modulos_importados || []).join(", ") || "ninguno";
+      const fns = (diag.funciones_definidas || []).join(", ") || "script directo";
+      summary.innerHTML = `Módulos SPIKE importados: <span class="text-amber-300">${mods}</span> · Funciones: <span class="text-cyan-300">${fns}</span>`;
+
+      const lineasConsola = data.consola || [];
+      if (lineasConsola.length === 0) {
+        stdoutEl.innerHTML = `<div class="text-slate-500">&gt;&gt;&gt; Ejecución sin salida en consola (print).</div>`;
+      } else {
+        stdoutEl.innerHTML = lineasConsola
+          .map((l) => `<div class="break-words">&gt; ${l}</div>`)
+          .join("");
+      }
+    }
+
+    function reiniciarSimulador() {
+      limpiarTimers();
+      activeLineHighlight = null;
+      errorLineHighlight = null;
+      actualizarNumerosDeLinea();
+      actualizarTelemetria([1, 1], 8, "disponible", false, null);
+      configurarBanner(
+        "neutral",
+        "Simulador reiniciado al estado inicial",
+        "Posición (1, 1), Orientación ESTE (0°), Energía 8/8 y Módulo disponible en (1, 3).",
+        0,
+        0
+      );
+      actionLogEl.innerHTML = `<div class="text-slate-500 py-3 text-center">No hay acciones registradas todavía.</div>`;
+      logCountEl.textContent = "0 eventos";
+    }
+
+    function aplicarResultadoFinal(data, totalPasos) {
+      let tipo = "incompleta";
+      if (data.resultado === "Misión completada") {
+        tipo = "completada";
+      } else if (data.resultado === "Misión detenida por error") {
+        tipo = "error";
+      }
+
+      if (data.linea_error) {
+        errorLineHighlight = data.linea_error;
+        activeLineHighlight = null;
+      } else {
+        activeLineHighlight = null;
+      }
+      actualizarNumerosDeLinea();
+
+      configurarBanner(
+        tipo,
+        data.resultado,
+        data.mensaje_final,
+        totalPasos,
+        totalPasos
+      );
+    }
+
+    async function ejecutarMision() {
+      reiniciarSimulador();
+
+      const codigo = editorEl.value;
+      const delayMs = parseInt(speedSelectEl.value, 10) || 0;
+      const endpoint = modoActual === "spike_v3" ? "/compilar_spike" : "/ejecutar";
+
+      let data;
+      try {
+        const resp = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ codigo, modo: modoActual })
+        });
+        data = await resp.json();
+      } catch (err) {
+        configurarBanner("error", "Misión detenida por error", "Error de conexión con el servidor Flask.");
+        return;
+      }
+
+      if (modoActual === "spike_v3") {
+        actualizarConsolaCompilador(data);
+      }
+
+      const pasos = data.historial_pasos || [];
+
+      if (pasos.length === 0) {
+        actualizarTelemetria(
+          data.posicion_final,
+          data.energia_restante,
+          data.estado_modulo,
+          data.resultado === "Misión detenida por error",
+          data.hub_final || null
+        );
+        if (data.resultado === "Misión detenida por error") {
+          actionLogEl.innerHTML = `
+            <div class="p-3 rounded-lg bg-rose-950/40 border border-rose-500/40 text-rose-200">
+              <div class="font-bold text-rose-300 mb-0.5">Compilación / Validación Previa AST Rechazada</div>
+              <div class="text-[11px] text-rose-200/90">${data.mensaje_final}</div>
+            </div>
+          `;
+          logCountEl.textContent = "1 evento (AST)";
+        }
+        aplicarResultadoFinal(data, 0);
+        return;
+      }
+
+      if (delayMs === 0) {
+        pasos.forEach((paso, idx) => {
+          agregarEntradaLog(paso, idx);
+        });
+        const ultimo = pasos[pasos.length - 1];
+        actualizarTelemetria(
+          ultimo.posicion,
+          ultimo.energia,
+          ultimo.estado_modulo,
+          Boolean(ultimo.error),
+          ultimo.hub_state || data.hub_final || null
+        );
+        aplicarResultadoFinal(data, pasos.length);
+        return;
+      }
+
+      configurarBanner(
+        "ejecutando",
+        modoActual === "spike_v3" ? "Ejecutando script LEGO SPIKE Prime v3..." : "Ejecutando misión paso a paso...",
+        "Compilación AST superada. Reproduciendo telemetría en tiempo real.",
+        0,
+        pasos.length
+      );
+
+      pasos.forEach((paso, idx) => {
+        const timer = setTimeout(() => {
+          activeLineHighlight = paso.linea;
+          errorLineHighlight = paso.error ? paso.linea : null;
+          actualizarNumerosDeLinea();
+
+          actualizarTelemetria(
+            paso.posicion,
+            paso.energia,
+            paso.estado_modulo,
+            Boolean(paso.error),
+            paso.hub_state || null
+          );
+          agregarEntradaLog(paso, idx);
+          configurarBanner("ejecutando", "Ejecutando misión paso a paso...", paso.mensaje, idx + 1, pasos.length);
+
+          if (idx === pasos.length - 1) {
+            aplicarResultadoFinal(data, pasos.length);
+          }
+        }, (idx + 1) * delayMs);
+
+        playbackTimers.push(timer);
+      });
+    }
+
+    function renderizarControlesDeModo() {
+      const diccionario = modoActual === "spike_v3" ? CASOS_SPIKE_V3 : CASOS_CLASICOS;
+      presetButtonsEl.innerHTML = "";
+
+      Object.keys(diccionario).forEach((k) => {
+        const item = diccionario[k];
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `text-left px-2.5 py-2 rounded-lg border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 hover:border-${item.color}-500/50 transition group`;
+        btn.innerHTML = `
+          <div class="text-[11px] font-semibold text-${item.color}-400 group-hover:text-${item.color}-300 truncate">${item.titulo}</div>
+          <div class="text-[10px] text-slate-400 truncate">${item.sub}</div>
+        `;
+        btn.addEventListener("click", () => cargarCasoPrueba(parseInt(k, 10)));
+        presetButtonsEl.appendChild(btn);
+      });
+
+      if (modoActual === "spike_v3") {
+        document.getElementById("presets-heading").innerHTML = `
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+          </svg>
+          Programas LEGO SPIKE Prime v3 (1 Clic)
+        `;
+        document.getElementById("editor-filename").textContent = "spike_mision_v3.py";
+        document.getElementById("btn-ejecutar-text").textContent = "Compilar y Ejecutar SPIKE";
+        document.getElementById("btn-ejecutar").className = "flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-slate-950 font-semibold text-sm shadow-lg shadow-amber-500/20 transition cursor-pointer";
+        document.getElementById("spike-hub-panel").classList.remove("hidden");
+        document.getElementById("compiler-console-card").classList.remove("hidden");
+
+        quickApiBarEl.innerHTML = `
+          <span class="text-slate-400 mr-1">SPIKE v3:</span>
+          <button type="button" onclick="insertarInstruccion('    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 360, 0)')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 font-mono-code border border-slate-700 transition">+ Avanzar 360°</button>
+          <button type="button" onclick="insertarInstruccion('    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 180, 100)')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 font-mono-code border border-slate-700 transition">+ Girar Der 90°</button>
+          <button type="button" onclick="insertarInstruccion('    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 180, -100)')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 font-mono-code border border-slate-700 transition">+ Girar Izq 90°</button>
+          <button type="button" onclick="insertarInstruccion('    await motor.run_for_degrees(port.C, 90, 400)')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 font-mono-code border border-slate-700 transition">+ Garra Recoger</button>
+          <button type="button" onclick="insertarInstruccion('    await motor.run_for_degrees(port.C, -90, 400)')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 font-mono-code border border-slate-700 transition">+ Garra Entregar</button>
+        `;
+      } else {
+        document.getElementById("presets-heading").innerHTML = `
+          <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+          </svg>
+          Casos de Prueba de la Rúbrica (1 Clic)
+        `;
+        document.getElementById("editor-filename").textContent = "programa_robot.py";
+        document.getElementById("btn-ejecutar-text").textContent = "Ejecutar Misión";
+        document.getElementById("btn-ejecutar").className = "flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 active:bg-cyan-600 text-slate-950 font-semibold text-sm shadow-lg shadow-cyan-500/20 transition cursor-pointer";
+        document.getElementById("spike-hub-panel").classList.add("hidden");
+        document.getElementById("compiler-console-card").classList.add("hidden");
+
+        quickApiBarEl.innerHTML = `
+          <span class="text-slate-400 mr-1">API permitida:</span>
+          <button type="button" onclick="insertarInstruccion('mover(\\x22este\\x22)')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 font-mono-code border border-slate-700 transition">+ mover("este")</button>
+          <button type="button" onclick="insertarInstruccion('mover(\\x22sur\\x22)')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 font-mono-code border border-slate-700 transition">+ mover("sur")</button>
+          <button type="button" onclick="insertarInstruccion('mover(\\x22oeste\\x22)')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 font-mono-code border border-slate-700 transition">+ mover("oeste")</button>
+          <button type="button" onclick="insertarInstruccion('mover(\\x22norte\\x22)')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 font-mono-code border border-slate-700 transition">+ mover("norte")</button>
+          <button type="button" onclick="insertarInstruccion('recoger()')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 font-mono-code border border-slate-700 transition">+ recoger()</button>
+          <button type="button" onclick="insertarInstruccion('entregar()')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 font-mono-code border border-slate-700 transition">+ entregar()</button>
+        `;
+      }
+    }
+
+    function cambiarModo(nuevoModo) {
+      modoActual = nuevoModo;
+      const tabSpike = document.getElementById("tab-mode-spike");
+      const tabClasico = document.getElementById("tab-mode-clasico");
+
+      if (modoActual === "spike_v3") {
+        tabSpike.className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-amber-400 text-slate-950 shadow";
+        tabClasico.className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-300 hover:text-white";
+      } else {
+        tabClasico.className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-cyan-400 text-slate-950 shadow";
+        tabSpike.className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-300 hover:text-white";
+      }
+
+      renderizarControlesDeModo();
+      cargarCasoPrueba(1);
+    }
+
+    function cargarCasoPrueba(num) {
+      const diccionario = modoActual === "spike_v3" ? CASOS_SPIKE_V3 : CASOS_CLASICOS;
+      const caso = diccionario[num];
+      if (!caso) return;
+      editorEl.value = caso.codigo;
+      activeCaseLabelEl.textContent = caso.titulo;
+      reiniciarSimulador();
+    }
+
+    document.getElementById("btn-ejecutar").addEventListener("click", ejecutarMision);
+    document.getElementById("btn-reiniciar").addEventListener("click", reiniciarSimulador);
+
+    construirMatrizLedHub();
+    construirTablero();
+    renderizarControlesDeModo();
+    cargarCasoPrueba(1);
+  </script>
+</body>
+</html>
